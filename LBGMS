@@ -1,0 +1,259 @@
+Below are the following Codes  
+Install libraries:
+
+pip install Flask flask-mysql flask-cors 
+ 
+LBGMSS.py 
+ 
+from flask import Flask, request, jsonify 
+from flask_cors import CORS 
+import mysql.connector 
+ 
+app = Flask(__name__) 
+CORS(app) 
+ 
+# Database connection 
+conn = mysql.connector.connect( 
+    host="localhost", 
+    user="root", 
+    password="password", 
+    database="smart_garbage" 
+) 
+cursor = conn.cursor(dictionary=True) 
+ 
+# Admin Login 
+@app.route('/admin/login', methods=['POST']) 
+def admin_login(): 
+    data = request.json 
+    cursor.execute("SELECT * FROM users WHERE role='admin' AND contact=%s AND 
+password=%s",  
+                   (data['contact'], data['password'])) 
+    admin = cursor.fetchone() 
+    if admin: 
+        return jsonify({"message": "Login successful", "admin": admin}) 
+    else: 
+        return jsonify({"message": "Invalid credentials"}), 401 
+ 
+# Add Garbage Bin 
+@app.route('/bin/add', methods=['POST']) 
+def add_bin(): 
+    data = request.json 
+    cursor.execute("INSERT INTO bins (location, status, capacity) VALUES (%s, %s, %s)",  
+                   (data['location'], data['status'], data['capacity'])) 
+    conn.commit() 
+    return jsonify({"message": "Bin added successfully"}) 
+ 
+# Get All Bins 
+@app.route('/bin/all', methods=['GET']) 
+def get_bins(): 
+    cursor.execute("SELECT * FROM bins") 
+    bins = cursor.fetchall() 
+    return jsonify(bins) 
+ 
+# Register Complaint 
+@app.route('/complaint/register', methods=['POST']) 
+def register_complaint(): 
+    data = request.json 
+    cursor.execute("INSERT INTO complaints (user_id, bin_id, description, status) VALUES 
+(%s, %s, %s, %s)",  
+                   (data['user_id'], data['bin_id'], data['description'], 'Pending')) 
+    conn.commit() 
+    return jsonify({"message": "Complaint registered"}) 
+ 
+# Get Complaints 
+@app.route('/complaint/all', methods=['GET']) 
+def get_complaints(): 
+    cursor.execute("SELECT * FROM complaints") 
+    complaints = cursor.fetchall() 
+    return jsonify(complaints) 
+ 
+if __name__ == "__main__": 
+    app.run(debug=True) 
+ 
+ 
+Database (MySQL): 
+ 
+smart_garbage Database SQL 
+ 
+ 
+CREATE DATABASE smart_garbage; 
+USE smart_garbage; 
+ 
+CREATE TABLE users ( 
+    user_id INT AUTO_INCREMENT PRIMARY KEY, 
+    name VARCHAR(255), 
+    role ENUM('admin', 'citizen', 'driver'), 
+    contact VARCHAR(20), 
+    password VARCHAR(255) 
+); 
+ 
+CREATE TABLE bins ( 
+    bin_id INT AUTO_INCREMENT PRIMARY KEY, 
+    location VARCHAR(255), 
+    status ENUM('empty', 'half', 'full'), 
+    capacity INT, 
+    last_updated TIMESTAMP DEFAULT CURRENT_TIMESTAMP 
+); 
+ 
+CREATE TABLE drivers ( 
+    driver_id INT AUTO_INCREMENT PRIMARY KEY, 
+    name VARCHAR(255), 
+    assigned_routes TEXT, 
+    contact VARCHAR(20) 
+); 
+
+CREATE TABLE complaints ( 
+    complaint_id INT AUTO_INCREMENT PRIMARY KEY, 
+    user_id INT, 
+    bin_id INT, 
+    description TEXT, 
+    status ENUM('Pending', 'Resolved'), 
+    FOREIGN KEY (user_id) REFERENCES users(user_id), 
+    FOREIGN KEY (bin_id) REFERENCES bins(bin_id) 
+); 
+ 
+CREATE TABLE routes ( 
+    route_id INT AUTO_INCREMENT PRIMARY KEY, 
+    driver_id INT,  
+    route_points TEXT, 
+    optimized_path TEXT, 
+    FOREIGN KEY (driver_id) REFERENCES drivers(driver_id) 
+); 
+ 
+CREATE TABLE collection_log ( 
+    log_id INT AUTO_INCREMENT PRIMARY KEY, 
+    bin_id INT, 
+    driver_id INT, 
+    collected_volume INT, 
+    timestamp DEFAULT CURRENT_TIMESTAMP, 
+    FOREIGN KEY (bin_id) REFERENCES bins(bin_id), 
+    FOREIGN KEY (driver_id) REFERENCES drivers(driver_id) 
+); 
+
+Frontend Web (HTML + JS): 
+ 
+<!-- login.html --> 
+<!DOCTYPE html> 
+<html> 
+<head> 
+    <title>Admin Login</title> 
+</head> 
+<body> 
+    <h2>Admin Login</h2> 
+    <form id="loginForm"> 
+        Contact: <input type="text" id="contact" required><br> 
+        Password: <input type="password" id="password" required><br> 
+        <button type="submit">Login</button> 
+    </form> 
+ 
+    <script> 
+        document.getElementById('loginForm').addEventListener('submit', async (e) => { 
+            e.preventDefault(); 
+            const contact = document.getElementById('contact').value; 
+            const password = document.getElementById('password').value; 
+             
+            const res = await fetch('http://localhost:5000/admin/login', { 
+                method: 'POST', 
+                headers: {'Content-Type': 'application/json'}, 
+                body: JSON.stringify({contact, password}) 
+            }); 
+ 
+            const data = await res.json(); 
+            alert(data.message); 
+        }); 
+    </script> 
+</body> 
+</html>
+
+Mobile App (Flutter Mini Code): 
+ 
+// login_page.dart 
+import 'package:flutter/material.dart'; 
+import 'package:http/http.dart' as http; 
+import 'dart:convert'; 
+ 
+class LoginPage extends StatelessWidget { 
+  final TextEditingController contactController = TextEditingController(); 
+  final TextEditingController passwordController = TextEditingController(); 
+ 
+  void login() async { 
+    var response = await http.post( 
+      Uri.parse('http://10.0.2.2:5000/admin/login'), 
+      headers: {"Content-Type": "application/json"}, 
+      body: json.encode({ 
+        "contact": contactController.text, 
+        "password": passwordController.text, 
+      }), 
+    ); 
+    var data = json.decode(response.body); 
+    print(data['message']); 
+  } 
+ 
+  @override 
+  Widget build(BuildContext context) { 
+    return Scaffold( 
+      appBar: AppBar(title: Text('Admin Login')), 
+      body: Padding( 
+        padding: const EdgeInsets.all(20.0), 
+        child: Column( 
+          children: [ 
+            TextField(controller: contactController, decoration: 
+InputDecoration(labelText: 'Contact')), 
+            TextField(controller: passwordController, decoration: 
+InputDecoration(labelText: 'Password')), 
+            ElevatedButton(onPressed: login, child: Text('Login')), 
+          ], 
+        ), 
+      ), 
+    ); 
+  } 
+}
+
+IoT Sensor Simulation (Python) 
+ 
+import requests 
+import random 
+import time 
+ 
+while True: 
+    bin_id = random.randint(1, 5) 
+    status = random.choice(['empty', 'half', 'full']) 
+    response = requests.post("http://localhost:5000/bin/add", json={ 
+        "location": f"Area {bin_id}", 
+        "status": status, 
+        "capacity": 100 
+    }) 
+    print(response.json()) 
+    time.sleep(10)  # simulate every 10 seconds
+
+
+Route Optimization (Simple Dijkstra Example): 
+
+import heapq
+
+def dijkstra(graph, start):
+    queue = [(0, start)]
+    distances = {vertex: float('infinity') for vertex in graph}
+    distances[start] = 0
+    
+    while queue:
+        current_distance, current_vertex = heapq.heappop(queue)
+        
+        for neighbor, weight in graph[current_vertex].items():
+            distance = current_distance + weight
+            
+            if distance < distances[neighbor]:
+                distances[neighbor] = distance
+                heapq.heappush(queue, (distance, neighbor))
+    return distances
+
+# Example
+graph = {
+    'A': {'B': 5, 'C': 1},
+    'B': {'A': 5, 'C': 2, 'D': 1},
+    'C': {'A': 1, 'B': 2, 'D': 4, 'E': 8},
+    'D': {'B': 1, 'C': 4, 'E': 3},
+    'E': {'C': 8, 'D': 3}
+}
+
+print(dijkstra(graph, 'A')) 
